@@ -33,6 +33,7 @@ esac
         echo "set_real_ip_from $proxy;"
     done
     echo "real_ip_header $header;"
+    echo "real_ip_recursive on;"
 } > "$out/real-ip.conf"
 
 if ! grep -q set_real_ip_from "$out/real-ip.conf"; then
@@ -56,6 +57,9 @@ location /__/auth/ {
     proxy_pass https://$auth_proxy;
     proxy_http_version 1.1;
     proxy_ssl_server_name on;
+    proxy_ssl_verify on;
+    proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+    proxy_ssl_verify_depth 3;
     proxy_set_header Host $auth_proxy;
     proxy_set_header X-Forwarded-For "";
     proxy_set_header Forwarded "";
