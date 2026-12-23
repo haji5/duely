@@ -1,5 +1,6 @@
 package com.bracketbattle.config;
 
+import com.bracketbattle.model.MatchOutcome;
 import io.lettuce.core.ClientOptions;
 import org.springframework.boot.data.redis.autoconfigure.LettuceClientConfigurationBuilderCustomizer;
 import org.springframework.cache.CacheManager;
@@ -77,9 +78,13 @@ public class CacheConfig implements CachingConfigurer {
         Map<String, RedisCacheConfiguration> configurations = new HashMap<>();
         CACHES.forEach((name, ttl) -> configurations.put(name, defaults.entryTtl(ttl)));
 
-        // SCAN instead of KEYS when a whole cache is cleared, so Valkey is never blocked.
-        RedisCacheWriter writer = RedisCacheWriter.nonLockingRedisCacheWriter(
-                redisConnectionFactory, BatchStrategies.scan(1000));
+        // SCAN instead of KEYS when a whole cache is cleared, so Valkey is never blocked. Writes
+        // are immediate: with Lettuce the default is fire-and-forget, so a read's put could land
+        // after the eviction that follows it and keep a stale value (a hidden bracket still
+        // public, an old leaderboard) for the whole TTL.
+        RedisCacheWriter writer = RedisCacheWriter.create(redisConnectionFactory, config -> config
+                .batchStrategy(BatchStrategies.scan(1000))
+                .immediateWrites());
         return RedisCacheManager.builder(writer)
                 .cacheDefaults(defaults)
                 .withInitialCacheConfigurations(configurations)
@@ -101,15 +106,15 @@ public class CacheConfig implements CachingConfigurer {
     /**
      * The types cached JSON may name. The serializer has its own Jackson mapper (not a bean, so
      * Boot's HTTP mapper is untouched) that writes type information so values round-trip.
-     * SECURITY: only our own types and an explicit list of JDK value/collection types are allowed.
-     * Allowing every subtype of Object would let anyone who can write to Valkey trigger
-     * arbitrary-class deserialization gadgets, and whole packages are too broad as well: java.util
-     * alone contains java.util.logging.FileHandler (creates files from a string) and Timer
-     * (starts threads).
+     * SECURITY: only our DTO package, {@link MatchOutcome}, and an explicit list of JDK
+     * value/collection types are allowed. Allowing every subtype of Object (or broad packages like
+     * java.util or entities/services) would let anyone who can write to Valkey trigger
+     * arbitrary-class deserialization gadgets.
      */
     private static PolymorphicTypeValidator cacheTypeValidator() {
         return BasicPolymorphicTypeValidator.builder()
-                .allowIfSubType("com.bracketbattle.")
+                .allowIfSubType("com.bracketbattle.dto.")
+                .allowIfSubType(MatchOutcome.class)
                 .allowIfSubType(JDK_CACHE_TYPES)
                 .build();
     }
