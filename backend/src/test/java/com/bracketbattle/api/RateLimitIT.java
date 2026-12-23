@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 @TestPropertySource(properties = {
         "app.rate-limit.buckets.read.limit=3",
+        "app.rate-limit.buckets.run-start-ip.limit=2",
         "app.rate-limit.buckets.result-ip.limit=2",
         "app.rate-limit.buckets.bracket-create.limit=1",
         "app.rate-limit.buckets.report.limit=2"
@@ -71,6 +72,28 @@ class RateLimitIT extends IntegrationTest {
         MvcResult limited = perform(postJson("/brackets/" + id + "/results", runPayload(ranking, null, null)));
         assertThat(limited.getResponse().getStatus()).isEqualTo(429);
         assertThat(limited.getResponse().getHeader("Retry-After")).isNotNull();
+    }
+
+    @Test
+    void missingBracketsStillCountAgainstWriteRateLimits() throws Exception {
+        for (int i = 0; i < 2; i++) {
+            assertThat(perform(postJson("/brackets/987654321/runs", Map.of("size", 2))).getResponse().getStatus())
+                    .isEqualTo(404);
+        }
+        MvcResult limitedStart = perform(postJson("/brackets/987654321/runs", Map.of("size", 2)));
+        assertThat(limitedStart.getResponse().getStatus()).isEqualTo(429);
+        assertThat(limitedStart.getResponse().getHeader("Retry-After")).isNotNull();
+
+        Map<String, Object> resultBody = Map.of(
+                "ticket", "x.y",
+                "matches", List.of(Map.of("winnerId", 1L, "loserId", 2L)));
+        for (int i = 0; i < 2; i++) {
+            assertThat(perform(postJson("/brackets/987654321/results", resultBody)).getResponse().getStatus())
+                    .isEqualTo(404);
+        }
+        MvcResult limitedResult = perform(postJson("/brackets/987654321/results", resultBody));
+        assertThat(limitedResult.getResponse().getStatus()).isEqualTo(429);
+        assertThat(limitedResult.getResponse().getHeader("Retry-After")).isNotNull();
     }
 
     @Test
