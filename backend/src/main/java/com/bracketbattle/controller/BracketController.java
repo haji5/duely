@@ -117,13 +117,13 @@ public class BracketController {
     @PostMapping("/brackets/{id}/runs")
     public RunTicketDto startRun(@PathVariable Long id, @Validated @RequestBody StartRunRequest payload,
                                  Authentication authentication, HttpServletRequest request) {
-        bracketAccess.requireVisible(id, authentication);
         String userId = CurrentUser.uidOrNull(authentication);
         if (userId != null) {
             rateLimiter.tryAcquire("run-start-user", userId);
         } else {
             rateLimiter.tryAcquire("run-start-ip", ClientSubject.of(request));
         }
+        bracketAccess.requireVisible(id, authentication);
         return runService.startRun(id, payload.size());
     }
 
@@ -131,13 +131,13 @@ public class BracketController {
     @PostMapping("/brackets/{id}/results")
     public ResultDto saveBracketResult(@PathVariable Long id, @Validated(ValidationOrder.class) @RequestBody SaveResultRequest payload,
                                     Authentication authentication, HttpServletRequest request) {
-        bracketAccess.requireVisible(id, authentication);
         String userId = CurrentUser.uidOrNull(authentication);
         if (userId != null) {
             rateLimiter.tryAcquire("result-user", userId);
         } else {
             rateLimiter.tryAcquire("result-ip", ClientSubject.of(request));
         }
+        bracketAccess.requireVisible(id, authentication);
         return ResultDto.from(runService.saveRun(id, userId, ClientSubject.of(request), payload));
     }
 
