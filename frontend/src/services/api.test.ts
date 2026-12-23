@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AxiosError, AxiosHeaders, type AxiosAdapter, type InternalAxiosRequestConfig } from 'axios';
 
-const firebase = vi.hoisted(() => ({ user: null as null | { getIdToken: (force?: boolean) => Promise<string> } }));
+const firebase = vi.hoisted(() => ({ user: null as null | { uid: string; getIdToken: (force?: boolean) => Promise<string> } }));
 vi.mock('@/config/firebase', () => ({ currentFirebaseUser: () => firebase.user }));
 
 import { api, errorMessage, errorStatus, fieldErrors } from './api';
@@ -81,7 +81,7 @@ describe('401 retry', () => {
   }
 
   /** A signed-in user whose cached token is "old" until a forced refresh. */
-  function signedIn(refresh: () => Promise<void> = async () => {}) {
+  function signedIn(refresh: () => Promise<void> = async () => {}, uid = 'u1') {
     let token = 'old';
     const getIdToken = vi.fn(async (force?: boolean) => {
       if (force) {
@@ -90,7 +90,7 @@ describe('401 retry', () => {
       }
       return token;
     });
-    firebase.user = { getIdToken };
+    firebase.user = { uid, getIdToken };
     return getIdToken;
   }
 
@@ -121,5 +121,14 @@ describe('401 retry', () => {
     const tokens = serverAnswering(401, 200);
     await expect(api.get('/me/brackets')).rejects.toMatchObject({ response: { status: 401 } });
     expect(tokens).toEqual([undefined]);
+  });
+
+  it('never replays a 401 write if another user signs in while refreshing', async () => {
+    signedIn(async () => {
+      firebase.user = { uid: 'u2', getIdToken: vi.fn(async () => 'u2-token') };
+    }, 'u1');
+    const tokens = serverAnswering(401, 200);
+    await expect(api.delete('/me')).rejects.toMatchObject({ response: { status: 401 } });
+    expect(tokens).toEqual(['Bearer old']);
   });
 });

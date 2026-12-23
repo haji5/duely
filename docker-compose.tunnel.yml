@@ -14,6 +14,11 @@ services:
       # From the environment rather than --token, so it doesn't show in the process list.
       TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?Set CLOUDFLARE_TUNNEL_TOKEN to the named tunnel's token}
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     depends_on:
       - frontend
     networks:

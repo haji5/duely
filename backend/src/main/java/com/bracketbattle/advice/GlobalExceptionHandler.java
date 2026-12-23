@@ -2,6 +2,7 @@ package com.bracketbattle.advice;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -14,10 +15,12 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MultipartException;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Maps exceptions to {@code {timestamp, status, error, message, errors?}} with the right status.
@@ -27,6 +30,8 @@ import java.util.Map;
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+    private static final long STACK_TRACE_INTERVAL_MS = 60_000;
+    private final AtomicLong lastStackTrace = new AtomicLong();
 
     /** Enough for a whole form; keeps the response small however many elements a body gets wrong. */
     static final int MAX_FIELD_ERRORS = 50;
@@ -47,9 +52,16 @@ public class GlobalExceptionHandler {
         return body(HttpStatus.BAD_REQUEST, ex.getMessage(), ex.getErrors(), null);
     }
 
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<Map<String, Object>> handleUnreadable(HttpMessageNotReadableException ex) {
+    @ExceptionHandler({HttpMessageNotReadableException.class, MultipartException.class})
+    public ResponseEntity<Map<String, Object>> handleUnreadable(Exception ex) {
         return body(HttpStatus.BAD_REQUEST, "Malformed request body", null, null);
+    }
+
+    @ExceptionHandler(CannotAcquireLockException.class)
+    public ResponseEntity<Map<String, Object>> handleLockTimeout(CannotAcquireLockException ex) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.RETRY_AFTER, "2");
+        return body(HttpStatus.SERVICE_UNAVAILABLE, "This bracket is busy right now. Please try again in a moment.", null, headers);
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
@@ -75,7 +87,13 @@ public class GlobalExceptionHandler {
             String detail = er.getBody().getDetail();
             return body(er.getStatusCode(), detail != null ? detail : ex.getMessage(), null, er.getHeaders());
         }
-        log.error("Unexpected error", ex);
+        long now = System.currentTimeMillis();
+        long last = lastStackTrace.get();
+        if (now - last > STACK_TRACE_INTERVAL_MS && lastStackTrace.compareAndSet(last, now)) {
+            log.error("Unexpected error", ex);
+        } else {
+            log.error("Unexpected error (stack trace throttled): {}", ex.getClass().getName());
+        }
         return body(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred", null, null);
     }
 

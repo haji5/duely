@@ -65,11 +65,17 @@ class MetadataLookupIT extends IntegrationTest {
     @Test
     void spotifyFailuresAreCountedAndAMissingPlaylistIsNot() throws Exception {
         upstream.reply("embed/playlist/gone", 404, "");
+        upstream.reply("embed/playlist/badid", 400, "");
         upstream.reply("embed/playlist/changed", 200, "<html><body>new markup</body></html>");
         upstream.reply("embed/playlist/good", 200, playlist());
 
         MvcResult missing = perform(as(USER_A, get("/metadata/spotify/playlist").param("url", "https://open.spotify.com/playlist/gone")));
         assertThat(missing.getResponse().getStatus()).isEqualTo(404);
+
+        for (int i = 0; i < 6; i++) {
+            MvcResult invalid = perform(as(USER_A, get("/metadata/spotify/playlist").param("url", "https://open.spotify.com/playlist/badid")));
+            assertThat(invalid.getResponse().getStatus()).as("attempt " + i).isEqualTo(404);
+        }
 
         MvcResult changed = perform(as(USER_A, get("/metadata/spotify/playlist").param("url", "https://open.spotify.com/playlist/changed")));
         assertThat(changed.getResponse().getStatus()).isEqualTo(502);

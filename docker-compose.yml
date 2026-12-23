@@ -1,7 +1,14 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   postgres:
     image: postgres:15-alpine
     restart: unless-stopped
+    logging: *default-logging
     environment:
       POSTGRES_DB: bracket_battle
       POSTGRES_USER: ${DB_USERNAME:-postgres}
@@ -22,6 +29,7 @@ services:
   valkey:
     image: valkey/valkey:8-alpine
     restart: unless-stopped
+    logging: *default-logging
     ports:
       # Bound to localhost only: Valkey has no password and holds deserialized cache data
       - "127.0.0.1:6379:6379"
@@ -42,6 +50,7 @@ services:
   valkey-limits:
     image: valkey/valkey:8-alpine
     restart: unless-stopped
+    logging: *default-logging
     command: ["valkey-server", "--appendonly", "no", "--save", "", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
     networks:
       - bracket-battle-network
@@ -54,6 +63,7 @@ services:
   backend:
     build: ./backend
     restart: unless-stopped
+    logging: *default-logging
     env_file:
       - path: ./.env
         required: false
@@ -109,6 +119,7 @@ services:
         - VITE_FIREBASE_APP_ID=${VITE_FIREBASE_APP_ID}
         - VITE_API_URL=/api
     restart: unless-stopped
+    logging: *default-logging
     ports:
       - "3000:3000"
     environment:

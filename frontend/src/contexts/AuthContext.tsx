@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useEffect, useRef, useState, ReactNode } from 'react';
 import { loadAuth, mayHaveStoredSession, SESSION_HINT_KEY } from '../config/firebase';
 import { resetApiAuthState } from '@/services/api';
+import { clearDraft } from '@/utils/createDraft';
+import { clearAllSavedRuns } from '@/utils/runProgress';
 import { local } from '@/utils/storage';
 import { isAdminClaims } from '@/utils/reports';
 
@@ -94,6 +96,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         if (uid !== uidRef.current) {
           // Never let one user's cached responses reach the next.
           resetApiAuthState();
+          // Signing out or switching accounts clears in-browser drafts and unfinished runs;
+          // a guest signing in (uidRef.current === null) keeps theirs.
+          if (uidRef.current !== null) {
+            clearDraft();
+            clearAllSavedRuns();
+          }
           uidRef.current = uid;
         }
         local.set(SESSION_HINT_KEY, user ? '1' : '0');

@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 @TestPropertySource(properties = {
@@ -17,7 +18,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "app.rate-limit.buckets.run-start-ip.limit=2",
         "app.rate-limit.buckets.result-ip.limit=2",
         "app.rate-limit.buckets.bracket-create.limit=1",
-        "app.rate-limit.buckets.report.limit=2"
+        "app.rate-limit.buckets.report.limit=2",
+        "app.rate-limit.buckets.bracket-delete.limit=2",
+        "app.rate-limit.buckets.account-delete.limit=1"
 })
 class RateLimitIT extends IntegrationTest {
 
@@ -107,6 +110,21 @@ class RateLimitIT extends IntegrationTest {
         assertThat(body(limited).get("message").asString()).contains("the limit is 2 per hour");
         // A signed-in reporter has their own bucket.
         assertThat(perform(as(USER_B, postJson("/reports", report))).getResponse().getStatus()).isEqualTo(204);
+    }
+
+    @Test
+    void deletesAreRateLimitedPerUser() throws Exception {
+        for (int i = 0; i < 2; i++) {
+            assertThat(perform(as(USER_B, delete("/brackets/987654321"))).getResponse().getStatus()).isEqualTo(404);
+        }
+        MvcResult limitedDelete = perform(as(USER_B, delete("/brackets/987654321")));
+        assertThat(limitedDelete.getResponse().getStatus()).isEqualTo(429);
+        assertThat(limitedDelete.getResponse().getHeader("Retry-After")).isNotNull();
+
+        assertThat(perform(as(USER_C, delete("/me"))).getResponse().getStatus()).isEqualTo(204);
+        MvcResult limitedMe = perform(as(USER_C, delete("/me")));
+        assertThat(limitedMe.getResponse().getStatus()).isEqualTo(429);
+        assertThat(limitedMe.getResponse().getHeader("Retry-After")).isNotNull();
     }
 
     private static RequestPostProcessor remoteAddr(String address) {

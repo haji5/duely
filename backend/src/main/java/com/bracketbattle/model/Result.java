@@ -70,7 +70,12 @@ public class Result {
 
     /** The scoring of this run: tiers from the matches, or list positions for legacy runs. */
     public RunScoring.Scored scored() {
-        List<MatchOutcome> matches = getMatches();
+        return score(rankingJson, matchesJson);
+    }
+
+    /** Scores raw JSON columns without loading a full managed entity. */
+    public static RunScoring.Scored score(String rankingJson, String matchesJson) {
+        List<MatchOutcome> matches = parseMatches(matchesJson);
         if (matches != null) {
             try {
                 return RunScoring.score(matches);
@@ -78,7 +83,12 @@ public class Result {
                 // Accepted under older, looser rules; its stored ranking is all we can trust.
             }
         }
-        return RunScoring.legacy(getRanking());
+        return RunScoring.legacy(read(rankingJson, RANKING_TYPE));
+    }
+
+    /** Parses the raw {@code matches} JSON column, or returns null when absent. */
+    public static List<MatchOutcome> parseMatches(String matchesJson) {
+        return matchesJson == null ? null : read(matchesJson, MATCHES_TYPE);
     }
 
     @PrePersist

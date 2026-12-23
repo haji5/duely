@@ -51,6 +51,11 @@ public class CacheEvictor {
     /** Everything cached about one bracket, for when it changes visibility or is deleted. */
     public void evictBracket(long bracketId) {
         clearLists();
+        evictBracketData(bracketId);
+    }
+
+    /** Per-bracket caches only (call {@link #clearLists()} once after evicting a batch). */
+    public void evictBracketData(long bracketId) {
         for (String name : new String[]{"bracket", "bracketItems", "bracketRankings", "bracketComments"}) {
             evict(name, bracketId);
         }
@@ -61,10 +66,11 @@ public class CacheEvictor {
         bracketIds.forEach(bracketId -> evict("userResults", userId + ":" + bracketId));
     }
 
-    /** The cached list pages and the home page, which any bracket appearing or going can change. */
+    /** The cached list pages, home page and sitemap, which any bracket appearing or going can change. */
     public void clearLists() {
         clear("bracketPages");
         clear("home");
+        clear("sitemap");
     }
 
     private Cache cache(String name) {

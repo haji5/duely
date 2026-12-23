@@ -18,32 +18,54 @@ export const api = axios.create({
   timeout: 15_000,
 });
 
+type RetriableConfig = InternalAxiosRequestConfig & { authRetried?: boolean; authUid?: string };
+
 // Firebase's getIdToken() returns the cached token and refreshes it shortly before it expires.
 api.interceptors.request.use(async (config) => {
-  const token = await currentFirebaseUser()?.getIdToken();
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
+  const retriable = config as RetriableConfig;
+  if (retriable.authRetried) {
+    return config;
+  }
+  const user = currentFirebaseUser();
+  if (user) {
+    retriable.authUid = user.uid;
+    const token = await user.getIdToken();
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
   }
   return config;
 });
 
-type RetriableConfig = InternalAxiosRequestConfig & { authRetried?: boolean };
-
 // The server answers 401 to a write whose token it cannot verify (expired while the tab slept,
 // revoked, clock skew) rather than silently treating the player as a guest. Force a fresh token
-// and retry once; if that fails too, the caller sees the original error.
+// and retry once; if that fails too, or if the signed-in account changed meanwhile, surface the error.
 api.interceptors.response.use(undefined, async (error: AxiosError) => {
   const config = error.config as RetriableConfig | undefined;
   const user = currentFirebaseUser();
-  if (error.response?.status !== 401 || !config || config.authRetried || !config.headers?.Authorization || !user) {
+  if (
+    error.response?.status !== 401
+    || !config
+    || config.authRetried
+    || !config.headers?.Authorization
+    || !config.authUid
+    || !user
+    || user.uid !== config.authUid
+  ) {
     throw error;
   }
   config.authRetried = true;
+  let freshToken: string;
   try {
-    await user.getIdToken(true);
+    freshToken = await user.getIdToken(true);
   } catch {
     throw error;
   }
+  // Never replay one user's write if another user signed in while the token refresh was in flight.
+  if (currentFirebaseUser()?.uid !== config.authUid) {
+    throw error;
+  }
+  config.headers.Authorization = `Bearer ${freshToken}`;
   return api.request(config);
 });
 

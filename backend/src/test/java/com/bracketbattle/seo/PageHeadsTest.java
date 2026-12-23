@@ -75,6 +75,18 @@ class PageHeadsTest {
     }
 
     @Test
+    void jsonLdCapsItemListElementWhileReportingTotalCount() throws IOException {
+        List<ItemDto> many = new java.util.ArrayList<>();
+        for (int i = 0; i < 150; i++) {
+            many.add(item(i + 1, "Entry " + i, "https://images.example.com/" + i + ".png?a=1&b=2"));
+        }
+        Document page = heads.bracket(shell(), bracket("Big", ""), many);
+        JsonNode itemList = jsonLd(page).get("@graph").get(1);
+        assertThat(itemList.get("numberOfItems").asInt()).isEqualTo(150);
+        assertThat(itemList.get("itemListElement")).hasSize(PageHeads.SUMMARY_ENTRIES);
+    }
+
+    @Test
     void resultsPageListsTopTenWithThePageWording() throws IOException {
         List<ItemDto> items = new java.util.ArrayList<>();
         List<ItemRankingDto> rankings = new java.util.ArrayList<>();

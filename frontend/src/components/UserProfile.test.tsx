@@ -72,11 +72,16 @@ describe('UserProfile menu', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Server said no');
     expect(mocks.logout).not.toHaveBeenCalled();
 
+    window.localStorage.setItem('duely:create-draft', '{"name":"Private"}');
+    window.sessionStorage.setItem('duely:run:9', '{"ticket":"t"}');
+
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete my data' }));
     expect(await screen.findByText('Home page')).toBeInTheDocument();
     expect(mocks.deleteMyData).toHaveBeenCalledTimes(2);
     expect(mocks.logout).toHaveBeenCalled();
     expect(mocks.clearSessionBattles).toHaveBeenCalled();
+    expect(window.localStorage.getItem('duely:create-draft')).toBeNull();
+    expect(window.sessionStorage.getItem('duely:run:9')).toBeNull();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

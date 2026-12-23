@@ -34,6 +34,8 @@ import java.util.Optional;
 public class ModerationService {
 
     private static final Logger log = LoggerFactory.getLogger(ModerationService.class);
+    /** Once a target already has this many open reports, extra reports don't add more queue rows. */
+    static final long MAX_OPEN_REPORTS_PER_TARGET = 20;
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactionTemplate;
@@ -82,6 +84,12 @@ public class ModerationService {
                     .flatMap(r -> bracketAccess.findVisible(r.getBracketId(), authentication))
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Comment not found"));
         }
+        if (reporterUid != null && reportRepository.hasOpenReport(request.targetType(), targetId, reporterUid)) {
+            return;
+        }
+        if (reportRepository.countOpenForTarget(request.targetType(), targetId) >= MAX_OPEN_REPORTS_PER_TARGET) {
+            return;
+        }
         reportRepository.insert(request.targetType(), targetId, reason,
                 details == null || details.isBlank() ? null : details, reporterUid);
         log.info("New report: {} {} ({})", request.targetType(), targetId, reason);
@@ -92,7 +100,11 @@ public class ModerationService {
     }
 
     public boolean resolveReport(long id) {
-        return reportRepository.resolve(id);
+        boolean resolved = reportRepository.resolve(id);
+        if (resolved) {
+            log.info("Report {} resolved", id);
+        }
+        return resolved;
     }
 
     // ---- brackets ----------------------------------------------------------------------------

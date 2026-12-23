@@ -93,6 +93,13 @@ class MediaUrlValidatorTest {
     }
 
     @Test
+    void singleLabelInternalHostsAreRejectedBeforeDns() {
+        assertThat(check("https://postgres/x.png", "image")).contains("local or internal");
+        assertThat(check("https://valkey-limits/x.png", "image")).contains("local or internal");
+        assertThat(lookups).isEmpty();
+    }
+
+    @Test
     void videosMustBeYouTube() {
         assertThat(check("https://youtu.be/dQw4w9WgXcQ", "video")).isNull();
         assertThat(check("https://vimeo.com/123", "video")).contains("YouTube");

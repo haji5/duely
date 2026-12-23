@@ -110,8 +110,8 @@ public class MediaMetadataService {
     public List<Map<String, String>> getSpotifyPlaylistTracks(String playlistId) {
         List<Map<String, String>> tracks = guard.call(UpstreamGuard.Upstream.SPOTIFY, () -> {
             UpstreamHttp.Response page = http.get("https://open.spotify.com/embed/playlist/" + playlistId, PLAYLIST_TIMEOUT, false);
-            if (page.status() == 404) {
-                return null; // the upstream is fine; the playlist isn't public, or doesn't exist
+            if (page.status() == 400 || page.status() == 404) {
+                return null; // the upstream is fine; the playlist id is invalid, isn't public, or doesn't exist
             }
             if (!page.ok()) {
                 throw new UpstreamGuard.Failure("the playlist page answered " + page.status());

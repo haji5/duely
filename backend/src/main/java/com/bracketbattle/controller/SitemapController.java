@@ -2,7 +2,11 @@ package com.bracketbattle.controller;
 
 import com.bracketbattle.repository.BracketListRepository;
 import com.bracketbattle.seo.PageHeads;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -15,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.function.Supplier;
 
 /**
  * /sitemap.xml (proxied as-is by nginx): home, browse, about, every public bracket, and the
@@ -30,6 +35,7 @@ import java.util.List;
 @RestController
 public class SitemapController {
 
+    private static final Logger log = LoggerFactory.getLogger(SitemapController.class);
     private static final MediaType XML = new MediaType(MediaType.APPLICATION_XML, StandardCharsets.UTF_8);
     private static final MediaType TEXT = new MediaType(MediaType.TEXT_PLAIN, StandardCharsets.UTF_8);
     /** Pages that are no use in search results; keep in step with the routes in App.tsx. */
@@ -45,12 +51,14 @@ public class SitemapController {
 
     private final BracketListRepository brackets;
     private final PageHeads pageHeads;
+    private final CacheManager cacheManager;
     private final int bracketsPerFile;
 
-    public SitemapController(BracketListRepository brackets, PageHeads pageHeads,
+    public SitemapController(BracketListRepository brackets, PageHeads pageHeads, CacheManager cacheManager,
                              @Value("${app.sitemap.max-urls-per-file:50000}") int maxUrlsPerFile) {
         this.brackets = brackets;
         this.pageHeads = pageHeads;
+        this.cacheManager = cacheManager;
         // The static pages go in the first file, alongside its brackets.
         this.bracketsPerFile = (maxUrlsPerFile - STATIC_PAGES.length) / 2;
     }
@@ -62,18 +70,20 @@ public class SitemapController {
 
     @GetMapping("/sitemap.xml")
     public ResponseEntity<String> sitemap() {
-        int files = fileCount();
-        if (files <= 1) {
-            return xml(urlset(1));
-        }
-        StringBuilder xml = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-                + "<sitemapindex xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n");
-        for (int n = 1; n <= files; n++) {
-            xml.append("  <sitemap><loc>").append(HtmlUtils.htmlEscape(pageHeads.origin() + "/sitemap-" + n + ".xml"))
-                    .append("</loc></sitemap>\n");
-        }
-        xml.append("</sitemapindex>\n");
-        return xml(xml.toString());
+        return xml(cached("index", () -> {
+            int files = fileCount();
+            if (files <= 1) {
+                return urlset(1);
+            }
+            StringBuilder xml = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                    + "<sitemapindex xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n");
+            for (int n = 1; n <= files; n++) {
+                xml.append("  <sitemap><loc>").append(HtmlUtils.htmlEscape(pageHeads.origin() + "/sitemap-" + n + ".xml"))
+                        .append("</loc></sitemap>\n");
+            }
+            xml.append("</sitemapindex>\n");
+            return xml.toString();
+        }));
     }
 
     /** One part of the index. Part 1 always exists; it is the whole sitemap while there is no index. */
@@ -88,7 +98,29 @@ public class SitemapController {
         if (n < 1 || n > Math.max(1, fileCount())) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
         }
-        return xml(urlset(n));
+        return xml(cached("part:" + n, () -> urlset(n)));
+    }
+
+    /** Serves the rendered XML from the sitemap cache, falling back to Postgres if Valkey is down. */
+    private String cached(String key, Supplier<String> render) {
+        Cache cache = cacheManager.getCache("sitemap");
+        if (cache != null) {
+            try {
+                String hit = cache.get(key, String.class);
+                if (hit != null) return hit;
+            } catch (RuntimeException e) {
+                log.warn("Could not read sitemap cache {}: {}", key, e.getMessage());
+            }
+        }
+        String rendered = render.get();
+        if (cache != null) {
+            try {
+                cache.put(key, rendered);
+            } catch (RuntimeException e) {
+                log.warn("Could not write sitemap cache {}: {}", key, e.getMessage());
+            }
+        }
+        return rendered;
     }
 
     private int fileCount() {

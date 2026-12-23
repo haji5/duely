@@ -16,10 +16,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 
 /**
@@ -47,9 +50,23 @@ public class MediaUrlValidator {
     private final HostResolver resolver;
     private final int maxHosts;
     private final Duration dnsBudget;
-    // A lookup can't be interrupted, so it runs on its own (virtual) thread and is waited for with
-    // a timeout; one that overruns is abandoned and finishes on its own.
-    private final ExecutorService lookups = Executors.newVirtualThreadPerTaskExecutor();
+    // Native getaddrinfo cannot be interrupted and pins JDK 21 virtual-thread carriers, so DNS
+    // lookups run on a small bounded pool of daemon platform threads instead.
+    private final ExecutorService lookups = newDnsExecutor();
+
+    private static ExecutorService newDnsExecutor() {
+        AtomicInteger ids = new AtomicInteger();
+        ThreadPoolExecutor pool = new ThreadPoolExecutor(
+                4, 8, 60L, TimeUnit.SECONDS,
+                new LinkedBlockingQueue<>(32),
+                r -> {
+                    Thread t = new Thread(r, "dns-lookup-" + ids.incrementAndGet());
+                    t.setDaemon(true);
+                    return t;
+                });
+        pool.allowCoreThreadTimeOut(true);
+        return pool;
+    }
 
     @Autowired
     public MediaUrlValidator(HostResolver resolver) {
@@ -144,6 +161,10 @@ public class MediaUrlValidator {
             // Browsers read hosts like "2130706433" or "0x7f.1" as IP addresses; Java doesn't.
             return "the media URL has an invalid host";
         }
+        if (!ipv6Literal && !numeric && !host.contains(".")) {
+            // Single-label names (e.g. Docker service names) are never public internet hosts.
+            return "the media URL must not point to a local or internal host";
+        }
         try {
             InetAddress[] addresses = (ipv6Literal || numeric)
                     ? new InetAddress[]{InetAddress.getByName(host)} // literal: no DNS lookup
@@ -166,7 +187,12 @@ public class MediaUrlValidator {
     private InetAddress[] resolve(String host, long deadline) throws UnknownHostException {
         long remaining = deadline - System.nanoTime();
         if (remaining <= 0) return null;
-        Future<InetAddress[]> lookup = lookups.submit(() -> resolver.resolve(host));
+        Future<InetAddress[]> lookup;
+        try {
+            lookup = lookups.submit(() -> resolver.resolve(host));
+        } catch (RejectedExecutionException e) {
+            return null;
+        }
         try {
             return lookup.get(remaining, TimeUnit.NANOSECONDS);
         } catch (TimeoutException e) {

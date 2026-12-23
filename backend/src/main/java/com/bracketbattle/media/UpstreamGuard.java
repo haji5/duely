@@ -99,6 +99,12 @@ public class UpstreamGuard {
                     "Lookups are busy right now. Try again in a moment.");
         }
         try {
+            // Re-check after waiting for a permit: the breaker may have opened while queued.
+            if (!breaker.allows(clock.instant())) {
+                rejected(upstream, "paused").increment();
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                        upstream.label + " lookups are paused after repeated failures. Try again in a minute.");
+            }
             T result = work.run();
             breaker.succeeded();
             return result;

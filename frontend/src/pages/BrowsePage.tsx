@@ -52,12 +52,24 @@ const BrowsePage: React.FC = () => {
   const [data, setData] = React.useState<Data>({ status: 'loading', previous: null });
   const [reloadKey, setReloadKey] = React.useState(0);
   const signedOutMine = mine && !currentUser;
+  const scope = `${mine ? 'mine' : 'all'}:${currentUser?.uid ?? ''}`;
+  const prevScope = React.useRef(scope);
 
   React.useEffect(() => {
-    if (signedOutMine) return;
+    const scopeChanged = prevScope.current !== scope;
+    prevScope.current = scope;
+    if (signedOutMine) {
+      // Never retain a previous user's "My brackets" list across sign-out or account switches.
+      setData({ status: 'loading', previous: null });
+      return;
+    }
     let cancelled = false; // a slower, older request must not overwrite a newer one
-    // Keep showing the last page while the next one loads, so the grid doesn't flash empty.
-    setData(d => ({ status: 'loading', previous: d.status === 'ready' ? d.page : d.status === 'loading' ? d.previous : null }));
+    // Keep showing the last page while the next one loads within the same view/user, so the grid
+    // doesn't flash empty; drop it when switching between accounts or between My brackets and Browse.
+    setData(d => ({
+      status: 'loading',
+      previous: scopeChanged ? null : d.status === 'ready' ? d.page : d.status === 'loading' ? d.previous : null,
+    }));
     const query = {
       sort,
       type: type === 'all' ? undefined : type,
@@ -70,7 +82,7 @@ const BrowsePage: React.FC = () => {
       .then(page => { if (!cancelled) setData({ status: 'ready', page }); })
       .catch(error => { if (!cancelled) setData({ status: 'error', message: errorMessage(error) }); });
     return () => { cancelled = true; };
-  }, [mine, signedOutMine, sort, type, category, debouncedQ, pageNumber, currentUser?.uid, reloadKey]);
+  }, [mine, signedOutMine, scope, sort, type, category, debouncedQ, pageNumber, reloadKey]);
 
   /** Changing a filter starts again from the first page. */
   const setParam = (key: string, value: string, defaultValue: string) => {

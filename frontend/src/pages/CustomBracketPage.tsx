@@ -88,6 +88,27 @@ const CustomBracketPage: React.FC = () => {
   const latestDraft = useLatest(formDraft);
   // Set once the bracket exists, so nothing writes the draft back afterwards.
   const created = useRef(false);
+  const prevUid = useRef<string | null>(currentUser?.uid ?? null);
+
+  // Signing out or switching accounts wipes the open form and draft; a guest signing in keeps theirs.
+  useEffect(() => {
+    const nextUid = currentUser?.uid ?? null;
+    if (prevUid.current !== null && nextUid !== prevUid.current) {
+      titleTimers.current.forEach(({ timer, abort }) => { clearTimeout(timer); abort.abort(); });
+      titleTimers.current.clear();
+      setName('');
+      setDescription('');
+      setType('video');
+      setCategory('');
+      setEntries(initialEntries(null));
+      setEntryErrors({});
+      setFormError(null);
+      setImportMessage(null);
+      setRestoredAt(null);
+      clearDraft();
+    }
+    prevUid.current = nextUid;
+  }, [currentUser?.uid]);
 
   useEffect(() => {
     if (created.current) return;

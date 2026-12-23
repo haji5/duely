@@ -25,7 +25,7 @@ class MediaUrlsTest {
     @ParameterizedTest
     @ValueSource(strings = {
             "https://www.youtube.com/watch?v=", "https://www.youtube.com/watch?vv=dQw4w9WgXcQ",
-            "https://www.youtube.com/watch", "https://youtu.be/", "https://www.youtube.com/shorts/",
+            "https://www.youtube.com/watch", "https://youtu.be/", "https://youtu.be//", "https://www.youtube.com/shorts/",
             "https://www.youtube.com/watchx?v=dQw4w9WgXcQ", "https://www.youtube.com/user/dQw4w9WgXcQ",
             "https://www.youtube.com/watch?v=dQw4w9WgXc!", "youtu.be/dQw4w9WgXcQ", "", "   ",
             "https://notyoutu.be/dQw4w9WgXcQ"

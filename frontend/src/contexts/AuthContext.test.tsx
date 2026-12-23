@@ -39,7 +39,45 @@ const renderApp = () => render(<AuthProvider><Probe /></AuthProvider>);
 
 describe('AuthContext', () => {
   beforeEach(() => vi.mocked(loadAuth).mockReset());
-  afterEach(() => window.localStorage.clear());
+  afterEach(() => {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+  });
+
+  it('clears stored draft and unfinished runs on sign-out, but keeps them when a guest signs in', async () => {
+    let listener: ((u: User | null) => void) | undefined;
+    vi.mocked(loadAuth).mockResolvedValue({
+      auth: {},
+      googleProvider: {},
+      onAuthStateChanged: vi.fn((_auth: unknown, cb: (u: User | null) => void) => {
+        listener = cb;
+        queueMicrotask(() => cb(null));
+        return () => {};
+      }),
+      signInWithPopup: vi.fn(() => Promise.resolve()),
+      signInWithRedirect: vi.fn(() => Promise.resolve()),
+      getRedirectResult: vi.fn(() => Promise.resolve(null)),
+      signOut: vi.fn(() => Promise.resolve()),
+    } as unknown as Awaited<ReturnType<typeof loadAuth>>);
+
+    window.localStorage.setItem(SESSION_HINT_KEY, '1');
+    window.localStorage.setItem('duely:create-draft', '{"name":"Draft"}');
+    window.sessionStorage.setItem('duely:run:7', '{"ticket":"t"}');
+    renderApp();
+    await screen.findByText('guest');
+
+    // Guest -> signed in keeps draft and in-progress run.
+    act(() => listener?.(user));
+    expect(await screen.findByText('Ann')).toBeInTheDocument();
+    expect(window.localStorage.getItem('duely:create-draft')).not.toBeNull();
+    expect(window.sessionStorage.getItem('duely:run:7')).not.toBeNull();
+
+    // Signed in -> signed out wipes both.
+    act(() => listener?.(null));
+    expect(await screen.findByText('guest')).toBeInTheDocument();
+    expect(window.localStorage.getItem('duely:create-draft')).toBeNull();
+    expect(window.sessionStorage.getItem('duely:run:7')).toBeNull();
+  });
 
   it('renders guests without downloading Firebase', async () => {
     renderApp();

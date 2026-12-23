@@ -199,6 +199,8 @@ class BracketListIT extends IntegrationTest {
         assertBadRequest(Map.of("size", "0"), "size");
         assertBadRequest(Map.of("page", "1000", "size", "24"), "page");
         assertBadRequest(Map.of("q", "x".repeat(101)), "q");
+        assertBadRequest(Map.of("q", "a\0b"), "q");
+        assertBadRequest(Map.of("category", "Music\0"), "category");
         assertThat(perform(get("/brackets").param("page", "two")).getResponse().getStatus()).isEqualTo(400);
         assertThat(perform(as(OWNER_TOKEN, get("/me/brackets").param("sort", "random"))).getResponse().getStatus()).isEqualTo(400);
     }

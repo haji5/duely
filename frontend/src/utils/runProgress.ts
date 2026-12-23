@@ -22,7 +22,8 @@ export interface SavedRun {
 /** Tickets are good for 12 hours (RunTickets.MAX_AGE); older runs couldn't be saved anyway. */
 export const SAVED_RUN_MAX_AGE_MS = 11.5 * 60 * 60 * 1000;
 
-const key = (bracketId: number) => `duely:run:${bracketId}`;
+const PREFIX = 'duely:run:';
+const key = (bracketId: number) => `${PREFIX}${bracketId}`;
 
 const isIdList = (x: unknown): x is number[] => Array.isArray(x) && x.every(n => Number.isInteger(n));
 
@@ -32,6 +33,11 @@ export function saveRun(bracketId: number, run: SavedRun): void {
 
 export function clearSavedRun(bracketId: number): void {
   session.remove(key(bracketId));
+}
+
+/** Drops every unfinished run stored in this tab (e.g. on sign-out or account switch). */
+export function clearAllSavedRuns(): void {
+  session.removeByPrefix(PREFIX);
 }
 
 /** The stored run for this bracket, unless it is missing, malformed or too old to save. */

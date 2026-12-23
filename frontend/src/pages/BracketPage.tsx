@@ -73,8 +73,27 @@ const BracketPage: React.FC = () => {
   const [form, setForm] = React.useState({ displayName: '', comment: '' });
   const [saving, setSaving] = React.useState(false);
   const [saveError, setSaveError] = React.useState<string | null>(null);
+  const prevUid = React.useRef<string | null>(currentUser?.uid ?? null);
 
   React.useEffect(() => () => clearTimeout(pickTimer.current), []);
+
+  // Signing out or switching accounts drops any hidden bracket, unfinished run, Google name and
+  // unpublished comment from the screen; a guest signing in (prevUid === null) keeps theirs.
+  React.useEffect(() => {
+    const nextUid = currentUser?.uid ?? null;
+    if (prevUid.current !== null && nextUid !== prevUid.current) {
+      clearTimeout(pickTimer.current);
+      setAnimation(null);
+      setTournament(null);
+      setRun(null);
+      setResumable(null);
+      setForm({ displayName: '', comment: '' });
+      setSaveError(null);
+      clearSavedRun(bracketId);
+      setReloadKey(k => k + 1);
+    }
+    prevUid.current = nextUid;
+  }, [currentUser?.uid, bracketId]);
 
   React.useEffect(() => {
     let cancelled = false;

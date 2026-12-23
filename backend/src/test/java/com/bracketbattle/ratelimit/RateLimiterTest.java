@@ -123,6 +123,21 @@ class RateLimiterTest {
     }
 
     @Test
+    void aSuccessfulReadInValkeyDoesNotWipeOtherBucketsLocalCounts() {
+        when(redis.execute(any(RedisScript.class), eq(List.of("ratelimit:result-ip:ip:16666667")), anyString()))
+                .thenThrow(new RedisConnectionFailureException("full"));
+        when(redis.execute(any(RedisScript.class), eq(List.of("ratelimit:read:other:16666667")), anyString()))
+                .thenReturn(1L);
+
+        limiter.tryAcquire("result-ip", "ip");
+        limiter.tryAcquire("result-ip", "ip");
+        // An unrelated Valkey success must not reset result-ip's local fallback counter.
+        limiter.tryAcquire("read", "other");
+        assertThatThrownBy(() -> limiter.tryAcquire("result-ip", "ip"))
+                .isInstanceOf(RateLimitExceededException.class);
+    }
+
+    @Test
     void aFullLocalBucketCountsNewSubjectsAsOverTheLimit() {
         LocalWindowCounter counter = new LocalWindowCounter(2);
         assertThat(counter.increment("b", "one", 1_000, 60)).isEqualTo(1);

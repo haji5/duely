@@ -3,6 +3,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useSessionBattles } from '../contexts/SessionBattleContext';
 import { bracketApi } from '../services/api';
+import { clearDraft } from '@/utils/createDraft';
+import { clearAllSavedRuns } from '@/utils/runProgress';
 import ConfirmDialog from './ConfirmDialog';
 
 const MENU_ITEM = 'flex w-full items-center gap-3 px-4 py-2.5 text-left text-[0.95rem] text-themed-secondary transition-colors hover:bg-themed-tertiary hover:text-themed-primary';
@@ -27,8 +29,10 @@ const UserProfile: React.FC = () => {
     setIsLoggingOut(true);
     try {
       await logout();
-      // Clear session battles when user logs out
+      // Clear session battles, draft and in-progress runs when user logs out
       clearSessionBattles();
+      clearDraft();
+      clearAllSavedRuns();
       setShowDropdown(false);
     } catch (error) {
       console.error('Failed to log out:', error);
@@ -44,6 +48,9 @@ const UserProfile: React.FC = () => {
     void navigate('/');
     clearSessionBattles();
     await logout();
+    // Clear after leaving/signing out so an unmounting /create page can't write the draft back.
+    clearDraft();
+    clearAllSavedRuns();
   };
 
   React.useEffect(() => {
