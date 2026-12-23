@@ -221,6 +221,8 @@ class ModerationIT extends IntegrationTest {
         assertThat(status(postJson("/reports", Map.of("targetType", "bracket", "targetId", id, "reason", "spam",
                 "details", "  Selling things  ")), null)).isEqualTo(204);
         assertThat(status(postJson("/reports", report("comment", resultId)), USER_C)).isEqualTo(204);
+        // A duplicate open report by the same signed-in user is accepted quietly without adding another row.
+        assertThat(status(postJson("/reports", report("comment", resultId)), USER_C)).isEqualTo(204);
 
         // Bad requests
         assertThat(status(postJson("/reports", Map.of("targetType", "user", "targetId", id, "reason", "spam")), null)).isEqualTo(400);

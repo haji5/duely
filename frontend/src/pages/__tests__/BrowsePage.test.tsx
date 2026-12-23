@@ -21,8 +21,19 @@ vi.mock('../../services/api', () => ({
   errorMessage: () => 'failed',
 }));
 
+interface MockUser {
+  uid: string;
+  email: null;
+  displayName: string;
+  photoURL: null;
+}
+
+const auth = vi.hoisted((): { currentUser: MockUser | null } => ({
+  currentUser: { uid: 'u1', email: null, displayName: 'Tester', photoURL: null },
+}));
+
 vi.mock('../../contexts/AuthContext', () => ({
-  useAuth: () => ({ currentUser: { uid: 'u1', email: null, displayName: 'Tester', photoURL: null } }),
+  useAuth: () => ({ currentUser: auth.currentUser }),
 }));
 
 import BrowsePage from '../BrowsePage';
@@ -45,6 +56,7 @@ const lastQuery = (): BracketQuery => api.listBrackets.mock.calls.at(-1)?.[0];
 describe('BrowsePage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    auth.currentUser = { uid: 'u1', email: null, displayName: 'Tester', photoURL: null };
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     api.listBrackets.mockResolvedValue(pageOf([bracket(1, 'Everyone’s bracket'), bracket(2, 'My bracket')]));
     api.getMyBrackets.mockResolvedValue(pageOf([
@@ -165,5 +177,37 @@ describe('BrowsePage', () => {
     renderAt('/browse');
     expect(await screen.findByText('Everyone’s bracket')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Delete/ })).not.toBeInTheDocument();
+  });
+
+  it('does not flash the previous user’s My brackets list to the next user', async () => {
+    const view = renderAt('/browse?mine=1');
+    expect(await screen.findByText('Hidden one')).toBeInTheDocument();
+
+    auth.currentUser = null;
+    view.rerender(
+      <MemoryRouter initialEntries={['/browse?mine=1']}>
+        <Link to="/browse">Browse</Link>
+        <Search />
+        <Routes>
+          <Route path="/browse" element={<BrowsePage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole('heading', { name: 'Sign in to see your brackets' })).toBeInTheDocument();
+
+    // Next user signs in while their own list is still loading.
+    api.getMyBrackets.mockReturnValueOnce(new Promise(() => {}));
+    auth.currentUser = { uid: 'u2', email: null, displayName: 'Other', photoURL: null };
+    view.rerender(
+      <MemoryRouter initialEntries={['/browse?mine=1']}>
+        <Link to="/browse">Browse</Link>
+        <Search />
+        <Routes>
+          <Route path="/browse" element={<BrowsePage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText('Hidden one')).not.toBeInTheDocument();
+    expect(screen.queryByText('My bracket')).not.toBeInTheDocument();
   });
 });

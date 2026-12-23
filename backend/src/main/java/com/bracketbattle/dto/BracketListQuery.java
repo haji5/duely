@@ -55,12 +55,19 @@ public record BracketListQuery(Sort sort, String type, String category, String q
         }
         // Not limited to Categories.ALL: brackets from before the fixed list keep their own
         // category, and they can still be filtered on.
+        // Check for NUL before trim(): String.trim() strips <= U+0020, including leading/trailing NUL.
+        if (category != null && category.indexOf('\0') >= 0) {
+            throw invalid("category", "Category contains an invalid character");
+        }
         String parsedCategory = isBlank(category) ? null : category.trim();
         if (parsedCategory != null && parsedCategory.length() > 100) {
             throw invalid("category", "Category is too long");
         }
         if (parsedCategory != null) {
             parsedCategory = Categories.canonical(parsedCategory).orElse(parsedCategory);
+        }
+        if (q != null && q.indexOf('\0') >= 0) {
+            throw invalid("q", "Search contains an invalid character");
         }
         String parsedQ = isBlank(q) ? null : q.trim();
         if (parsedQ != null && parsedQ.length() > MAX_QUERY_LENGTH) {

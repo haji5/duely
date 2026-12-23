@@ -358,4 +358,18 @@
         </sql>
     </changeSet>
 
+    <!-- Index sort=name and ILIKE search on public brackets so anonymous browse/search queries
+         don't force full table scans or wide sorts as the catalogue grows. -->
+    <changeSet id="18" author="bracket-battle">
+        <sql>
+            CREATE EXTENSION IF NOT EXISTS pg_trgm;
+            CREATE INDEX idx_brackets_listed_name ON brackets (LOWER(name) ASC, id ASC)
+                WHERE hidden_at IS NULL AND item_count >= 2;
+            CREATE INDEX idx_brackets_listed_name_trgm ON brackets USING gin (name gin_trgm_ops)
+                WHERE hidden_at IS NULL AND item_count >= 2;
+            CREATE INDEX idx_brackets_listed_desc_trgm ON brackets USING gin (description gin_trgm_ops)
+                WHERE hidden_at IS NULL AND item_count >= 2;
+        </sql>
+    </changeSet>
+
 </databaseChangeLog>

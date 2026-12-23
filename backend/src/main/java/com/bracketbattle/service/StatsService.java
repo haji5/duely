@@ -1,11 +1,11 @@
 package com.bracketbattle.service;
 
 import com.bracketbattle.config.CacheEvictor;
+import com.bracketbattle.model.MatchOutcome;
 import com.bracketbattle.model.Result;
 import com.bracketbattle.repository.BracketRepository;
 import com.bracketbattle.repository.ItemRepository;
 import com.bracketbattle.repository.ItemStatsRepository;
-import com.bracketbattle.repository.ResultRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
@@ -14,6 +14,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -36,21 +37,23 @@ public class StatsService implements ApplicationRunner {
     /** 1: list-position scores. 2: tier scores derived from the matches. */
     static final int STATS_VERSION = 2;
     static final String VERSION_KEY = "stats_version";
+    /** Keyset page size so rebuilding a bracket with thousands of runs stays bounded in memory. */
+    private static final int REBUILD_BATCH_SIZE = 500;
+
+    private record CountedRunRow(long id, String rankingJson, String matchesJson, Instant createdAt) {}
 
     private final BracketRepository bracketRepository;
     private final ItemRepository itemRepository;
-    private final ResultRepository resultRepository;
     private final ItemStatsRepository itemStatsRepository;
     private final TransactionTemplate transactionTemplate;
     private final JdbcTemplate jdbc;
     private final CacheEvictor caches;
 
     public StatsService(BracketRepository bracketRepository, ItemRepository itemRepository,
-                        ResultRepository resultRepository, ItemStatsRepository itemStatsRepository,
+                        ItemStatsRepository itemStatsRepository,
                         TransactionTemplate transactionTemplate, JdbcTemplate jdbc, CacheEvictor caches) {
         this.bracketRepository = bracketRepository;
         this.itemRepository = itemRepository;
-        this.resultRepository = resultRepository;
         this.itemStatsRepository = itemStatsRepository;
         this.transactionTemplate = transactionTemplate;
         this.jdbc = jdbc;
@@ -73,22 +76,40 @@ public class StatsService implements ApplicationRunner {
             change.run();
             Set<Long> items = new HashSet<>(itemRepository.findIdsByBracketId(bracketId));
             Map<Long, ItemStatsRepository.Totals> totals = new TreeMap<>();
-            List<Result> runs = resultRepository.findByBracketIdAndCountedTrueOrderByIdAsc(bracketId);
+            long lastId = 0;
+            long runCount = 0;
             Instant lastRun = null;
-            // Oldest first: the order the incremental upserts added them in, so the floating-point
-            // sums come out identical.
-            for (Result run : runs) {
-                ItemStatsRepository.deltas(run.scored(), run.getMatches()).forEach((itemId, delta) -> {
-                    if (items.contains(itemId)) {
-                        totals.put(itemId, totals.getOrDefault(itemId, ItemStatsRepository.Totals.EMPTY).plus(delta));
+            // Oldest first (keyset-paged by id): the order the incremental upserts added them in,
+            // so the floating-point sums come out identical without loading every run into memory.
+            while (true) {
+                List<CountedRunRow> batch = jdbc.query("""
+                        SELECT id, ranking, matches, created_at FROM results
+                        WHERE bracket_id = ? AND counted = true AND id > ?
+                        ORDER BY id ASC LIMIT ?
+                        """, (rs, n) -> {
+                    Timestamp ts = rs.getTimestamp("created_at");
+                    return new CountedRunRow(rs.getLong("id"), rs.getString("ranking"),
+                            rs.getString("matches"), ts == null ? null : ts.toInstant());
+                }, bracketId, lastId, REBUILD_BATCH_SIZE);
+                if (batch.isEmpty()) break;
+                for (CountedRunRow run : batch) {
+                    List<MatchOutcome> matches = Result.parseMatches(run.matchesJson());
+                    ItemStatsRepository.deltas(Result.score(run.rankingJson(), run.matchesJson()), matches)
+                            .forEach((itemId, delta) -> {
+                                if (items.contains(itemId)) {
+                                    totals.put(itemId, totals.getOrDefault(itemId, ItemStatsRepository.Totals.EMPTY).plus(delta));
+                                }
+                            });
+                    if (run.createdAt() != null && (lastRun == null || run.createdAt().isAfter(lastRun))) {
+                        lastRun = run.createdAt();
                     }
-                });
-                if (run.getCreatedAt() != null && (lastRun == null || run.getCreatedAt().isAfter(lastRun))) {
-                    lastRun = run.getCreatedAt();
+                    lastId = run.id();
                 }
+                runCount += batch.size();
+                if (batch.size() < REBUILD_BATCH_SIZE) break;
             }
             itemStatsRepository.replaceAll(bracketId, totals);
-            bracketRepository.setRunCounters(bracketId, runs.size(), lastRun);
+            bracketRepository.setRunCounters(bracketId, runCount, lastRun);
         });
         caches.evict("bracketRankings", bracketId);
         caches.evict("bracket", bracketId);

@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Duely Hosting Script — share your local Duely instance with friends.
 
@@ -69,12 +69,13 @@ function Invoke-Compose {
 }
 
 function Get-TunnelUrl {
-    # The newest quick-tunnel URL in the tunnel's logs. Older lines remain after restarts, and
-    # error lines can mention api.trycloudflare.com, which is not a tunnel.
+    # Match only cloudflared's startup banner ("|  https://<name>.trycloudflare.com  |"), never
+    # request error lines whose URLs visitors can influence.
     $lines = Invoke-Compose logs --no-color tunnel 2>&1 | ForEach-Object { "$_" }
     $urls = foreach ($line in $lines) {
-        foreach ($m in [regex]::Matches($line, "https://[a-zA-Z0-9-]+\.trycloudflare\.com")) {
-            if ($m.Value -ne "https://api.trycloudflare.com") { $m.Value }
+        $m = [regex]::Match($line, "\|\s+(https://[a-z0-9-]+\.trycloudflare\.com)\s+\|", [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+        if ($m.Success -and $m.Groups[1].Value -ne "https://api.trycloudflare.com") {
+            $m.Groups[1].Value
         }
     }
     return $urls | Select-Object -Last 1
@@ -178,6 +179,8 @@ switch ($Action) {
         if ($Internet) {
             docker compose -f docker-compose.yml -f docker-compose.local.yml --profile internet up --build -d --wait
         } else {
+            # Ensure a tunnel left over from an earlier -Internet run is stopped and removed.
+            docker compose -f docker-compose.yml -f docker-compose.local.yml --profile internet rm --stop --force tunnel 2>$null | Out-Null
             docker compose -f docker-compose.yml -f docker-compose.local.yml up --build -d --wait
         }
         $exitCode = $LASTEXITCODE

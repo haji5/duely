@@ -40,7 +40,7 @@ public class PageHeads {
     static final String HOME_TITLE = "Duely — Song, video & image brackets, voted head to head";
     static final String HOME_DESCRIPTION = "Make a bracket of songs, videos or images and pick a favourite of two each "
             + "match, round after round, until one is left. Play brackets others made.";
-    /** Entries listed in a bracket's summary; the JSON-LD lists all of them. */
+    /** Entries listed in a bracket's summary and JSON-LD (numberOfItems still reports the full count). */
     static final int SUMMARY_ENTRIES = 100;
     static final int SUMMARY_RANKINGS = 10;
 
@@ -153,7 +153,8 @@ public class PageHeads {
         image(shell, items.isEmpty() ? null : items.get(0));
 
         List<Object> listElements = new ArrayList<>();
-        for (int i = 0; i < items.size(); i++) {
+        int ldCount = Math.min(items.size(), SUMMARY_ENTRIES);
+        for (int i = 0; i < ldCount; i++) {
             listElements.add(map("@type", "ListItem", "position", i + 1, "item", creativeWork(items.get(i))));
         }
         Map<String, Object> webPage = node("WebPage", path + "#webpage",
@@ -206,7 +207,8 @@ public class PageHeads {
         image(shell, !rankings.isEmpty() ? rankings.get(0).getItem() : items.isEmpty() ? null : items.get(0));
 
         List<Object> listElements = new ArrayList<>();
-        for (int i = 0; i < rankings.size(); i++) {
+        int ldCount = Math.min(rankings.size(), SUMMARY_ENTRIES);
+        for (int i = 0; i < ldCount; i++) {
             ItemRankingDto row = rankings.get(i);
             listElements.add(map("@type", "ListItem",
                     "position", i + 1,

@@ -13,10 +13,17 @@
 
 name: duely
 
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   postgres:
     image: postgres:15-alpine
     restart: unless-stopped
+    logging: *default-logging
     environment:
       POSTGRES_DB: bracket_battle
       POSTGRES_USER: ${DB_USERNAME:-postgres}
@@ -34,6 +41,7 @@ services:
   valkey:
     image: valkey/valkey:8-alpine
     restart: unless-stopped
+    logging: *default-logging
     # The cache, disposable by design: nothing is written to disk, and when full it evicts the
     # least recently used entries. Rate-limit counters live in valkey-limits instead.
     command: ["valkey-server", "--appendonly", "no", "--save", "", "--maxmemory", "512mb", "--maxmemory-policy", "allkeys-lru"]
@@ -51,6 +59,7 @@ services:
   valkey-limits:
     image: valkey/valkey:8-alpine
     restart: unless-stopped
+    logging: *default-logging
     command: ["valkey-server", "--appendonly", "no", "--save", "", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
     networks:
       - bracket-battle-network
@@ -64,6 +73,7 @@ services:
     # A release tag such as 1.2.0 (or a commit sha); see .github/workflows/docker-image.yml.
     image: ghcr.io/${IMAGE_REPOSITORY:-haji5/duely}-backend:${DUELY_TAG:?Set DUELY_TAG to the image tag to run}
     restart: unless-stopped
+    logging: *default-logging
     env_file:
       - path: ./.env
         required: false
@@ -106,6 +116,7 @@ services:
   frontend:
     image: ghcr.io/${IMAGE_REPOSITORY:-haji5/duely}-frontend:${DUELY_TAG:?Set DUELY_TAG to the image tag to run}
     restart: unless-stopped
+    logging: *default-logging
     ports:
       # Loopback by default, for a proxy on this machine (and for you). Set HTTP_BIND=0.0.0.0 when
       # the proxy is elsewhere, and firewall the port to it.
@@ -129,6 +140,7 @@ services:
   backup:
     image: postgres:15-alpine
     restart: unless-stopped
+    logging: *default-logging
     entrypoint: ["/bin/sh", "/backup.sh"]
     environment:
       PGHOST: postgres

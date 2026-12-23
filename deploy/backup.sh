@@ -15,8 +15,10 @@
 # BACKUP_HOOK, if set, is run with the new dump's path after each dump: the place to copy it off
 # this machine (mount the script and whatever it needs into the container).
 set -eu
+umask 077
 
 dir=/backups
+chmod 700 "$dir" 2>/dev/null || true
 keep=${BACKUP_KEEP_DAYS:-14}
 at=${BACKUP_TIME:-03:30}
 

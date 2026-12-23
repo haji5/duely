@@ -90,6 +90,7 @@ public class ItemStatsRepository {
      * lock rows in the same order and cannot deadlock.
      */
     public void applyRun(long bracketId, Map<Long, Delta> deltas) {
+        jdbc.execute("SET LOCAL lock_timeout = '5s'");
         lock("pg_advisory_xact_lock_shared", bracketId);
         List<Object[]> rows = new ArrayList<>();
         deltas.forEach((itemId, d) -> rows.add(new Object[]{itemId, bracketId, d.score(), d.wins(), d.matches()}));

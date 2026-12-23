@@ -32,6 +32,26 @@ public class ReportRepository {
                 targetType, targetId, reason, details, reporterUid);
     }
 
+    /** Whether {@code reporterUid} already has an unresolved report on this target. */
+    public boolean hasOpenReport(String targetType, long targetId, String reporterUid) {
+        Boolean exists = jdbc.queryForObject("""
+                SELECT EXISTS(
+                    SELECT 1 FROM reports
+                    WHERE resolved_at IS NULL AND target_type = ? AND target_id = ? AND reporter_uid = ?
+                )
+                """, Boolean.class, targetType, targetId, reporterUid);
+        return Boolean.TRUE.equals(exists);
+    }
+
+    /** How many unresolved reports are already open on this target. */
+    public long countOpenForTarget(String targetType, long targetId) {
+        Long count = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM reports
+                WHERE resolved_at IS NULL AND target_type = ? AND target_id = ?
+                """, Long.class, targetType, targetId);
+        return count == null ? 0 : count;
+    }
+
     /** Open reports only, or all of them; newest first, at most {@link #MAX_LISTED}. */
     public List<ReportDto> list(boolean openOnly) {
         return jdbc.query("""

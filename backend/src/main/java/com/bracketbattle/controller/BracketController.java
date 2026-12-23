@@ -85,6 +85,7 @@ public class BracketController {
     @DeleteMapping("/brackets/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteBracket(@PathVariable Long id, Authentication authentication) {
+        rateLimiter.tryAcquire("bracket-delete", CurrentUser.uidOrNull(authentication));
         bracketAccess.requireOwnerOrAdmin(id, authentication);
         moderationService.deleteBracket(id);
     }
@@ -171,7 +172,9 @@ public class BracketController {
     @DeleteMapping("/me")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteMyData(Authentication authentication) {
-        accountService.deleteAccount(CurrentUser.uidOrNull(authentication));
+        String uid = CurrentUser.uidOrNull(authentication);
+        rateLimiter.tryAcquire("account-delete", uid);
+        accountService.deleteAccount(uid);
     }
 
     /** Open to guests, a few an hour each. */

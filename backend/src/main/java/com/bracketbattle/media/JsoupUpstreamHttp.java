@@ -5,6 +5,7 @@ import org.jsoup.Jsoup;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.time.Duration;
 
 @Component
@@ -16,14 +17,18 @@ public class JsoupUpstreamHttp implements UpstreamHttp {
 
     @Override
     public Response get(String url, Duration timeout, boolean followRedirects) throws IOException {
-        Connection.Response response = Jsoup.connect(url)
-                .userAgent(USER_AGENT)
-                .timeout((int) timeout.toMillis())
-                .maxBodySize(MAX_BODY_BYTES)
-                .followRedirects(followRedirects)
-                .ignoreContentType(true)
-                .ignoreHttpErrors(true)
-                .execute();
-        return new Response(response.statusCode(), response.body());
+        try {
+            Connection.Response response = Jsoup.connect(url)
+                    .userAgent(USER_AGENT)
+                    .timeout((int) timeout.toMillis())
+                    .maxBodySize(MAX_BODY_BYTES)
+                    .followRedirects(followRedirects)
+                    .ignoreContentType(true)
+                    .ignoreHttpErrors(true)
+                    .execute();
+            return new Response(response.statusCode(), response.body());
+        } catch (UncheckedIOException e) {
+            throw e.getCause();
+        }
     }
 }

@@ -1,6 +1,7 @@
 package com.bracketbattle.security.firebase;
 
 import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseAuthException;
 import com.google.firebase.auth.FirebaseToken;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -63,10 +64,15 @@ public class FirebaseAuthenticationFilter extends OncePerRequestFilter {
                         new UsernamePasswordAuthenticationToken(decoded.getUid(), null, authorities(decoded.getClaims())));
             } catch (Exception e) {
                 // Visible (throttled) so a misconfigured Firebase project shows up in the logs.
+                // Never log raw exception text from untrusted tokens: it can echo JWT header/claim values.
                 long now = System.currentTimeMillis();
                 long last = lastWarning.get();
                 if (now - last > WARN_INTERVAL_MS && lastWarning.compareAndSet(last, now)) {
-                    log.warn("Rejected a Firebase ID token on {} {}: {}", request.getMethod(), request.getRequestURI(), e.getMessage());
+                    String reason = e instanceof FirebaseAuthException fae && fae.getAuthErrorCode() != null
+                            ? fae.getAuthErrorCode().name()
+                            : e.getClass().getSimpleName();
+                    log.warn("Rejected a Firebase ID token on {} {}: {}",
+                            request.getMethod(), sanitizeForLog(request.getRequestURI()), reason);
                 }
                 SecurityContextHolder.clearContext();
                 if (!SAFE_METHODS.contains(request.getMethod())) {
@@ -86,6 +92,16 @@ public class FirebaseAuthenticationFilter extends OncePerRequestFilter {
         // The same shape GlobalExceptionHandler uses, so the client shows the message.
         response.getWriter().write("{\"timestamp\":\"" + Instant.now() + "\",\"status\":401,"
                 + "\"error\":\"Unauthorized\",\"message\":\"" + INVALID_TOKEN_MESSAGE + "\"}");
+    }
+
+    private static String sanitizeForLog(String value) {
+        if (value == null) return "";
+        StringBuilder out = new StringBuilder(Math.min(value.length(), 200));
+        for (int i = 0; i < value.length() && out.length() < 200; i++) {
+            char c = value.charAt(i);
+            out.append(c >= 0x20 && c != 0x7f ? c : '_');
+        }
+        return out.toString();
     }
 
     private static List<GrantedAuthority> authorities(Map<String, Object> claims) {

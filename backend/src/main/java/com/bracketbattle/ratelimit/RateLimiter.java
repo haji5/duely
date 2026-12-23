@@ -107,7 +107,9 @@ public class RateLimiter {
             return FAIL_OPEN_BUCKETS.contains(bucket) ? null : local.increment(bucket, String.valueOf(subject), now, period);
         }
         if (!local.isEmpty()) {
-            local.clear(); // Valkey counts again; the local windows would only go stale
+            // Clear only this subject's local count so one successful Valkey call (e.g. a read)
+            // doesn't wipe fallback counters for other buckets or subjects while Valkey is flapping.
+            local.clear(bucket, String.valueOf(subject));
         }
         return count;
     }

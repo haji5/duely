@@ -25,6 +25,19 @@ function safe(getStorage: () => Storage) {
         // storage unavailable
       }
     },
+    removeByPrefix(prefix: string): void {
+      try {
+        const store = getStorage();
+        const matching: string[] = [];
+        for (let i = 0; i < store.length; i++) {
+          const k = store.key(i);
+          if (k && k.startsWith(prefix)) matching.push(k);
+        }
+        matching.forEach(k => store.removeItem(k));
+      } catch {
+        // storage unavailable
+      }
+    },
   };
 }
 

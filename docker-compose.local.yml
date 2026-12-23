@@ -20,6 +20,11 @@ services:
     image: cloudflare/cloudflared:2026.12.0
     command: tunnel --no-autoupdate --url http://frontend:3000
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     depends_on:
       - frontend
     profiles:

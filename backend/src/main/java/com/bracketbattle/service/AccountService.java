@@ -66,7 +66,10 @@ public class AccountService {
         });
         if (deleted == null) return;
 
-        deleted.brackets().forEach(id -> moderationService.evictDeletedBracket(id, List.of()));
+        if (!deleted.brackets().isEmpty()) {
+            caches.clearLists();
+            deleted.brackets().forEach(caches::evictBracketData);
+        }
         caches.evictUserResults(uid, deleted.played());
         List<Long> commentsChanged = new ArrayList<>(deleted.commented());
         commentsChanged.removeAll(deleted.brackets());

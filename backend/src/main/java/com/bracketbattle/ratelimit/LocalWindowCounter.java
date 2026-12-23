@@ -34,6 +34,14 @@ final class LocalWindowCounter {
                 w == null || w.index() != index ? new Window(index, 1) : new Window(index, w.count() + 1)).count();
     }
 
+    /** Forgets one subject's local window once Valkey counts it again. */
+    void clear(String bucket, String subject) {
+        Map<String, Window> windows = buckets.get(bucket);
+        if (windows != null) {
+            windows.remove(subject);
+        }
+    }
+
     /** Forgets every window, once Valkey counts again. */
     void clear() {
         buckets.clear();

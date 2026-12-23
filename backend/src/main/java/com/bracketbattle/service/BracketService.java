@@ -127,7 +127,8 @@ public class BracketService {
      */
     @Caching(evict = {
             @CacheEvict(value = "bracketPages", allEntries = true),
-            @CacheEvict(value = "home", allEntries = true)
+            @CacheEvict(value = "home", allEntries = true),
+            @CacheEvict(value = "sitemap", allEntries = true)
     })
     public BracketDto createBracket(CreateBracketRequest request, String createdBy) {
         String name = Sanitizer.stripToPlain(request.name(), 100);

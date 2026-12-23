@@ -35,20 +35,21 @@ import java.util.regex.Pattern;
 public class CacheConfig implements CachingConfigurer {
 
     /** Every cache and its TTL. Unknown cache names fail fast instead of being created on demand. */
-    public static final Map<String, Duration> CACHES = Map.of(
+    public static final Map<String, Duration> CACHES = Map.ofEntries(
             // First pages of the unfiltered lists, and the home page. Evicted when a bracket is
             // added, hidden or deleted; not per run, so the TTL bounds how stale run counts and
             // the popular order get.
-            "bracketPages", Duration.ofMinutes(2),
-            "home", Duration.ofMinutes(2),
-            "bracket", Duration.ofMinutes(30),         // evicted on every counted run (its run count)
-            "bracketItems", Duration.ofMinutes(30),
-            "bracketRankings", Duration.ofMinutes(10), // evicted on every counted run
-            "bracketComments", Duration.ofMinutes(5),  // evicted on every counted run with a comment
-            "userResults", Duration.ofMinutes(10),     // evicted on every run by that user
-            "youtubeSearch", Duration.ofHours(24),
-            "youtubeNoMatch", Duration.ofHours(1),    // searches none of whose top results can be embedded
-            "spotifyPlaylist", Duration.ofHours(1));
+            Map.entry("bracketPages", Duration.ofMinutes(2)),
+            Map.entry("home", Duration.ofMinutes(2)),
+            Map.entry("sitemap", Duration.ofMinutes(10)),
+            Map.entry("bracket", Duration.ofMinutes(30)),         // evicted on every counted run (its run count)
+            Map.entry("bracketItems", Duration.ofMinutes(30)),
+            Map.entry("bracketRankings", Duration.ofMinutes(10)), // evicted on every counted run
+            Map.entry("bracketComments", Duration.ofMinutes(5)),  // evicted on every counted run with a comment
+            Map.entry("userResults", Duration.ofMinutes(10)),     // evicted on every run by that user
+            Map.entry("youtubeSearch", Duration.ofHours(24)),
+            Map.entry("youtubeNoMatch", Duration.ofHours(1)),    // searches none of whose top results can be embedded
+            Map.entry("spotifyPlaylist", Duration.ofHours(1)));
 
     // Bump when the cached JSON shape changes, so old entries are ignored instead of failing to parse.
     private static final String KEY_PREFIX = "duely:v8:";

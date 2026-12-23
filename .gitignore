@@ -46,6 +46,7 @@ build/Release/
 # -----------------
 .env
 .env.local
+.env.production
 .env.development.local
 .env.test.local
 .env.production.local
@@ -217,3 +218,8 @@ PROJECT_FLAWS_ANALYSIS.md
 
 # Database dumps from the backup service (docker-compose.prod.yml)
 /backups/
+*.dump
+
+# Firebase service-account credentials
+*firebase-adminsdk*.json
+service-account*.json

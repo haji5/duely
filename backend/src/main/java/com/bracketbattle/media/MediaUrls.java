@@ -28,7 +28,7 @@ public final class MediaUrls {
         String[] segments = path.replaceFirst("^/", "").split("/");
         String candidate = null;
         if (host.equals("youtu.be")) {
-            candidate = segments[0];
+            candidate = segments.length > 0 ? segments[0] : null;
         } else if (YOUTUBE_HOSTS.contains(host)) {
             if (path.equals("/watch") || path.equals("/watch/")) {
                 candidate = queryParam(uri.getRawQuery(), "v");
